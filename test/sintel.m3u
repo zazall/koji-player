@@ -1,0 +1,3 @@
+#EXTM3U
+#EXTINF:-1 tvg-name="Sintel" group-title="Open Test Films",Sintel
+https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8
