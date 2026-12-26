@@ -1,6 +1,7 @@
 package com.koji.player
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.PictureInPictureParams
 import android.os.Build
 import android.os.Bundle
@@ -74,7 +75,7 @@ class MainActivity:Activity(){
   val sec=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
   sec.addView(text("استكشف المحتوى",18f,white,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   count=text("0 عنصر",11f,gray);sec.addView(count);page.addView(sec,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
-  search=EditText(this).apply{hint="ابحث عن قناة أو فيلم أو مسلسل";textSize=13f;setTextColor(white);setHintTextColor(gray);singleLine=true;background=shape(pale,13);setPadding(dp(13),dp(3),dp(13),dp(3));addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){render()};override fun afterTextChanged(e:android.text.Editable?){}})}
+  search=EditText(this).apply{hint="ابحث عن قناة أو فيلم أو مسلسل";textSize=13f;setTextColor(white);setHintTextColor(gray);setSingleLine(true);background=shape(pale,13);setPadding(dp(13),dp(3),dp(13),dp(3));addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){render()};override fun afterTextChanged(e:android.text.Editable?){}})}
   page.addView(search,LinearLayout.LayoutParams(-1,dp(47)).apply{topMargin=dp(10)})
   status=text("أضف مصدرك الخاص لعرض المحتوى.",12f,gray);page.addView(status)
   list=LinearLayout(this).apply{orientation=1};page.addView(list)
@@ -108,7 +109,7 @@ class MainActivity:Activity(){
  private fun xtreamDialog(){val box=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(5),dp(18),0)}
   val h=edit("رابط السيرفر");val u=edit("اسم المستخدم");val p=edit("كلمة المرور").apply{inputType=129};box.addView(h);box.addView(u);box.addView(p)
   AlertDialog.Builder(this).setTitle("Xtream Codes").setMessage("بيانات الدخول تبقى في الذاكرة أثناء الجلسة فقط.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("اتصال"){_,_->loadXtream(h.text.toString().trim(),u.text.toString().trim(),p.text.toString())}.show()}
- private fun edit(h:String)=EditText(this).apply{hint=h;setTextColor(white);setHintTextColor(gray);singleLine=true;background=shape(pale,10);setPadding(dp(12),dp(5),dp(12),dp(5));layoutParams=LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)}}
+ private fun edit(h:String)=EditText(this).apply{hint=h;setTextColor(white);setHintTextColor(gray);setSingleLine(true);background=shape(pale,10);setPadding(dp(12),dp(5),dp(12),dp(5));layoutParams=LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)}}
  private fun loadM3u(url:String){status.text="جارٍ تحميل القائمة...";pool.execute{try{val parsed=parse(getText(url));runOnUiThread{data.clear();data.addAll(parsed);tab="home";render();status.text="تم تحميل "+parsed.size+" عنصر";toast("تم تحميل "+parsed.size+" عنصر")}}catch(e:Exception){setStatus("تعذر التحميل: "+e.message)}}}
  private fun loadXtream(h:String,u0:String,p0:String){if(h.isBlank()||u0.isBlank()||p0.isBlank()){toast("أكمل بيانات السيرفر");return};setStatus("جارٍ الاتصال بسيرفر Xtream...")
   pool.execute{try{val base=h.trimEnd('/');val u=URLEncoder.encode(u0,"UTF-8");val p=URLEncoder.encode(p0,"UTF-8");val api=base+"/player_api.php?username="+u+"&password="+p;val result=mutableListOf<Entry>()
