@@ -1,219 +1,139 @@
 package com.koji.player
 
 import android.app.Activity
+import android.app.PictureInPictureParams
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 
-data class Channel(val name: String, val url: String)
-
-class MainActivity : Activity() {
-    private val worker = Executors.newSingleThreadExecutor()
-    private val channels = mutableListOf<Channel>()
-    private lateinit var playerView: PlayerView
-    private lateinit var player: ExoPlayer
-    private lateinit var listBox: LinearLayout
-    private lateinit var status: TextView
-    private lateinit var m3uInput: EditText
-    private lateinit var hostInput: EditText
-    private lateinit var userInput: EditText
-    private lateinit var passInput: EditText
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(12, 14, 20)
-        window.navigationBarColor = Color.rgb(12, 14, 20)
-        player = ExoPlayer.Builder(this).build()
-        buildScreen()
-    }
-
-    private fun buildScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 18, 16, 12)
-            setBackgroundColor(Color.rgb(12, 14, 20))
-        }
-        val title = TextView(this).apply {
-            text = "KOJI PLAYER PRO"
-            textSize = 24f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 14)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        }
-        root.addView(title)
-        playerView = PlayerView(this).apply {
-            player = this@MainActivity.player
-            useController = true
-        }
-        root.addView(playerView, LinearLayout.LayoutParams(-1, 210))
-        status = TextView(this).apply {
-            text = "أضف قائمة M3U أو بيانات Xtream الخاصة بك"
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
-            setPadding(4, 10, 4, 10)
-        }
-        root.addView(status)
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val m3uTitle = sectionTitle("إضافة قائمة M3U")
-        content.addView(m3uTitle)
-        m3uInput = edit("رابط ملف M3U")
-        content.addView(m3uInput)
-        content.addView(actionButton("تحميل M3U") { loadM3u(m3uInput.text.toString().trim()) })
-        content.addView(sectionTitle("اتصال Xtream Codes"))
-        hostInput = edit("رابط السيرفر مثال https://server:port")
-        userInput = edit("اسم المستخدم")
-        passInput = edit("كلمة المرور").apply { inputType = 129 }
-        content.addView(hostInput)
-        content.addView(userInput)
-        content.addView(passInput)
-        content.addView(actionButton("تحميل القنوات") {
-            loadXtream(hostInput.text.toString().trim(), userInput.text.toString().trim(), passInput.text.toString())
-        })
-        content.addView(sectionTitle("القنوات"))
-        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(listBox)
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-    }
-
-    private fun sectionTitle(value: String) = TextView(this).apply {
-        text = value
-        textSize = 17f
-        setTextColor(Color.rgb(235, 65, 75))
-        setPadding(2, 18, 2, 8)
-        setTypeface(null, android.graphics.Typeface.BOLD)
-    }
-
-    private fun edit(hintText: String) = EditText(this).apply {
-        hint = hintText
-        textSize = 14f
-        setSingleLine(true)
-        setTextColor(Color.WHITE)
-        setHintTextColor(Color.GRAY)
-        setPadding(12, 4, 12, 4)
-        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.DKGRAY)
-    }
-
-    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        setOnClickListener { action() }
-    }
-
-    private fun setStatus(message: String) { runOnUiThread { status.text = message } }
-
-    private fun loadM3u(address: String) {
-        if (address.isBlank()) { setStatus("أدخل رابط M3U أولاً"); return }
-        setStatus("جارٍ تحميل القائمة...")
-        worker.execute {
-            try {
-                val text = getText(address)
-                val parsed = parseM3u(text)
-                runOnUiThread { showChannels(parsed) }
-            } catch (e: Exception) { setStatus("تعذر التحميل: ${e.message ?: "تحقق من الرابط والاتصال"}") }
-        }
-    }
-
-    private fun loadXtream(host: String, username: String, password: String) {
-        if (host.isBlank() || username.isBlank() || password.isBlank()) {
-            setStatus("أدخل رابط السيرفر واسم المستخدم وكلمة المرور"); return
-        }
-        setStatus("جارٍ الاتصال بسيرفر Xtream...")
-        worker.execute {
-            try {
-                val base = host.trimEnd('/')
-                val u = URLEncoder.encode(username, "UTF-8")
-                val p = URLEncoder.encode(password, "UTF-8")
-                val json = getText("$base/player_api.php?username=$u&password=$p&action=get_live_streams")
-                val array = JSONArray(json)
-                val result = mutableListOf<Channel>()
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-                    val id = item.optString("stream_id")
-                    val name = item.optString("name", "قناة $id")
-                    if (id.isNotBlank()) result.add(Channel(name, "$base/live/$u/$p/$id.ts"))
-                }
-                runOnUiThread { showChannels(result) }
-            } catch (e: Exception) { setStatus("فشل اتصال Xtream: ${e.message ?: "تحقق من البيانات"}") }
-        }
-    }
-
-    private fun getText(address: String): String {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
-        connection.setRequestProperty("User-Agent", "KOJI-PLAYER/1.0")
-        return try {
-            if (connection.responseCode !in 200..299) throw Exception("HTTP ${connection.responseCode}")
-            connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally { connection.disconnect() }
-    }
-
-    private fun parseM3u(text: String): List<Channel> {
-        val result = mutableListOf<Channel>()
-        var name = "قناة بدون اسم"
-        text.lineSequence().forEach { raw ->
-            val line = raw.trim()
-            if (line.startsWith("#EXTINF", true)) {
-                name = line.substringAfterLast(',', "قناة").trim().ifBlank { "قناة" }
-            } else if (line.isNotBlank() && !line.startsWith("#") && (line.startsWith("http://") || line.startsWith("https://"))) {
-                result.add(Channel(name, line))
-                name = "قناة بدون اسم"
-            }
-        }
-        return result
-    }
-
-    private fun showChannels(items: List<Channel>) {
-        channels.clear()
-        channels.addAll(items)
-        listBox.removeAllViews()
-        if (items.isEmpty()) {
-            setStatus("ما لقيناش قنوات. تحقق من صيغة القائمة أو بيانات السيرفر.")
-            return
-        }
-        setStatus("تم تحميل ${items.size} قناة")
-        items.forEachIndexed { index, channel ->
-            val button = Button(this).apply {
-                text = channel.name
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                textSize = 13f
-                setOnClickListener { play(channel) }
-            }
-            listBox.addView(button, LinearLayout.LayoutParams(-1, -2))
-        }
-    }
-
-    private fun play(channel: Channel) {
-        try {
-            player.setMediaItem(MediaItem.fromUri(channel.url))
-            player.prepare()
-            player.playWhenReady = true
-            setStatus("يتم تشغيل: ${channel.name}")
-        } catch (e: Exception) { setStatus("تعذر تشغيل القناة: ${e.message}") }
-    }
-
-    override fun onStop() {
-        super.onStop()
-        player.pause()
-    }
-
-    override fun onDestroy() {
-        player.release()
-        worker.shutdown()
-        super.onDestroy()
-    }
+private data class Entry(val name:String,val url:String,val group:String="عام",val kind:String="live")
+class MainActivity:Activity(){
+ private val pool=Executors.newSingleThreadExecutor()
+ private val data=mutableListOf<Entry>()
+ private val prefs by lazy{getSharedPreferences("koji",MODE_PRIVATE)}
+ private lateinit var player:ExoPlayer
+ private lateinit var video:PlayerView
+ private lateinit var videoBox:LinearLayout
+ private lateinit var list:LinearLayout
+ private lateinit var status:TextView
+ private lateinit var count:TextView
+ private lateinit var search:EditText
+ private var tab="home"
+ private var accent=Color.rgb(45,132,255)
+ private var host="";private var user="";private var pass=""
+ private val fav=linkedSetOf<String>();private val history=linkedSetOf<String>()
+ private val bg=Color.rgb(7,12,24);private val panel=Color.rgb(15,25,44);private val pale=Color.rgb(21,35,59)
+ private val white=Color.rgb(242,247,255);private val gray=Color.rgb(151,167,190)
+ override fun onCreate(saved:Bundle?){super.onCreate(saved);window.statusBarColor=bg;window.navigationBarColor=bg
+  fav.addAll(prefs.getStringSet("fav",emptySet())?:emptySet());history.addAll(prefs.getStringSet("history",emptySet())?:emptySet());accent=prefs.getInt("accent",accent)
+  player=ExoPlayer.Builder(this).build();screen();prefs.getString("m3u","")?.takeIf{it.isNotBlank()}?.let{loadM3u(it)}
+ }
+ private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ private fun shape(c:Int,r:Int=16)=GradientDrawable().apply{setColor(c);cornerRadius=dp(r).toFloat()}
+ private fun text(s:String,z:Float=14f,c:Int=white,b:Boolean=false)=TextView(this).apply{text=s;textSize=z;setTextColor(c);gravity=Gravity.CENTER_VERTICAL;if(b)typeface=Typeface.DEFAULT_BOLD}
+ private fun gap(w:Int)=View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(w),1)}
+ private fun action(s:String,primary:Boolean=false,fn:()->Unit)=text(s,13f,white,true).apply{gravity=Gravity.CENTER;background=shape(if(primary)accent else pale,12);setPadding(dp(13),dp(10),dp(13),dp(10));setOnClickListener{fn()}}
+ private fun screen(){
+  val sc=ScrollView(this);val page=LinearLayout(this).apply{orientation=1;setPadding(dp(17),dp(14),dp(17),dp(25));setBackgroundColor(bg)}
+  val head=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+  val brand=LinearLayout(this).apply{orientation=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+  brand.addView(text("KOJI",27f,white,true));brand.addView(text("PLAYER  PRO",10f,accent,true))
+  head.addView(brand);head.addView(action("＋ إضافة مصدر",true){sourceDialog()});head.addView(gap(7));head.addView(action("⚙"){settings()});page.addView(head)
+  val hero=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(18),dp(18),dp(18));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(22,65,123),Color.rgb(12,27,52),Color.rgb(20,27,48))).apply{cornerRadius=dp(22).toFloat()}}
+  hero.addView(text("ترفيهك. بطريقتك.",21f,Color.WHITE,true));hero.addView(text("قنوات مباشرة وأفلام ومسلسلات في واجهة واحدة",12f,Color.rgb(210,222,240)))
+  val hr=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL};hr.addView(action("▶ متابعة المشاهدة",true){history.lastOrNull()?.let{k->data.firstOrNull{it.url==k}?.let{play(it)}}});hr.addView(gap(8));hr.addView(text("KOJI PLAYER PRO",10f,Color.LTGRAY));hero.addView(gap(12));hero.addView(hr)
+  page.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
+  videoBox=LinearLayout(this).apply{orientation=1;background=shape(Color.BLACK,17);visibility=View.GONE;setPadding(dp(4),dp(4),dp(4),dp(6))}
+  video=PlayerView(this).apply{player=this@MainActivity.player;useController=true;resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT;setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)}
+  videoBox.addView(video,LinearLayout.LayoutParams(-1,dp(205)))
+  val vrow=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+  vrow.addView(text("المشغّل",12f,gray).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  vrow.addView(action("تصغير ⤢"){minimize()});vrow.addView(gap(6));vrow.addView(action("إغلاق"){player.stop();videoBox.visibility=View.GONE})
+  videoBox.addView(vrow);page.addView(videoBox,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  val shortcuts=LinearLayout(this).apply{orientation=0}
+  shortcuts.addView(action("＋ M3U",true){m3uDialog()});shortcuts.addView(gap(7));shortcuts.addView(action("Xtream"){xtreamDialog()});shortcuts.addView(gap(7));shortcuts.addView(action("♡ المفضلة"){select("fav")})
+  page.addView(shortcuts,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(15)})
+  val navScroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false};val nav=LinearLayout(this).apply{orientation=0}
+  listOf("الرئيسية" to "home","مباشر" to "live","أفلام" to "movie","مسلسلات" to "series","المفضلة" to "fav","السجل" to "history").forEach{p->nav.addView(action(p.first,p.second==tab){select(p.second)}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{marginEnd=dp(7)}})}
+  navScroll.addView(nav);page.addView(navScroll,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(17)})
+  val sec=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+  sec.addView(text("استكشف المحتوى",18f,white,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  count=text("0 عنصر",11f,gray);sec.addView(count);page.addView(sec,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
+  search=EditText(this).apply{hint="ابحث عن قناة أو فيلم أو مسلسل";textSize=13f;setTextColor(white);setHintTextColor(gray);singleLine=true;background=shape(pale,13);setPadding(dp(13),dp(3),dp(13),dp(3));addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){render()};override fun afterTextChanged(e:android.text.Editable?){}})}
+  page.addView(search,LinearLayout.LayoutParams(-1,dp(47)).apply{topMargin=dp(10)})
+  status=text("أضف مصدرك الخاص لعرض المحتوى.",12f,gray);page.addView(status)
+  list=LinearLayout(this).apply{orientation=1};page.addView(list)
+  sc.addView(page);setContentView(sc);render()
+ }
+ private fun select(k:String){tab=k;render();status.text=when(k){"live"->"القنوات المباشرة";"movie"->"الأفلام";"series"->"المسلسلات";"fav"->"المفضلة";"history"->"آخر المشاهدات";else->"كل المحتوى"}}
+ private fun render(){
+  if(!::list.isInitialized)return
+  list.removeAllViews();val q=if(::search.isInitialized)search.text.toString().trim() else ""
+  val rows=data.filter{e->(when(tab){"live"->e.kind=="live";"movie"->e.kind=="movie";"series"->e.kind=="series";"fav"->fav.contains(e.url);"history"->history.contains(e.url);else->true})&&(q.isBlank()||e.name.contains(q,true)||e.group.contains(q,true))}
+  count.text=rows.size.toString()+" عنصر"
+  if(rows.isEmpty()){val empty=LinearLayout(this).apply{orientation=1;background=shape(panel,17);setPadding(dp(15),dp(15),dp(15),dp(15))}
+   empty.addView(text(if(data.isEmpty())"مازال ما ضفت حتى مصدر" else "ما لقيناش نتائج",15f,white,true));empty.addView(text(if(data.isEmpty())"اضغط إضافة مصدر وأدخل قائمة تملك حق استعمالها." else "بدّل القسم أو جرّب بحثاً آخر.",11f,gray))
+   list.addView(empty,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)});return}
+  rows.forEach{e->
+   val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;background=shape(panel,15);setPadding(dp(10),dp(10),dp(9),dp(10))}
+   row.addView(text(when(e.kind){"movie"->"▣";"series"->"▤";else->"▶"},22f,accent,true).apply{gravity=Gravity.CENTER;background=shape(pale,11);layoutParams=LinearLayout.LayoutParams(dp(43),dp(43))})
+   val info=LinearLayout(this).apply{orientation=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(9),0,dp(4),0)}
+   info.addView(text(e.name,13f,white,true));info.addView(text(e.group,10f,gray));row.addView(info)
+   row.addView(action(if(fav.contains(e.url))"♥" else "♡"){if(fav.contains(e.url))fav.remove(e.url)else fav.add(e.url);prefs.edit().putStringSet("fav",fav).apply();render()})
+   row.addView(gap(5));row.addView(action(if(e.kind=="series")"عرض" else "تشغيل",true){if(e.kind=="series")seriesDialog(e)else play(e)})
+   list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  }
+ }
+ private fun play(e:Entry){try{player.setMediaItem(MediaItem.fromUri(e.url));player.prepare();player.playWhenReady=true;videoBox.visibility=View.VISIBLE;history.remove(e.url);history.add(e.url);while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name}catch(x:Exception){toast("تعذر التشغيل: "+x.message)}}
+ private fun minimize(){if(Build.VERSION.SDK_INT>=26&&player.isPlaying){try{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}catch(_:Exception){video.layoutParams.height=dp(100)}}else{video.layoutParams.height=dp(100);toast("النافذة العائمة تحتاج Android 8 أو أحدث")}}
+ override fun onUserLeaveHint(){super.onUserLeaveHint();if(Build.VERSION.SDK_INT>=26&&player.isPlaying)minimize()}
+ private fun sourceDialog(){AlertDialog.Builder(this).setTitle("إضافة مصدر").setItems(arrayOf("قائمة M3U / M3U8","Xtream Codes")){_,i->if(i==0)m3uDialog()else xtreamDialog()}.show()}
+ private fun m3uDialog(){val input=EditText(this).apply{hint="رابط قائمة M3U";setText(prefs.getString("m3u",""));setTextColor(white)}
+  AlertDialog.Builder(this).setTitle("إضافة قائمة M3U").setMessage("استعمل قائمة تملك حق الوصول إليها.").setView(input).setNegativeButton("إلغاء",null).setPositiveButton("تحميل"){_,_->val u=input.text.toString().trim();if(u.isNotEmpty()){prefs.edit().putString("m3u",u).apply();loadM3u(u)}}.show()}
+ private fun xtreamDialog(){val box=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(5),dp(18),0)}
+  val h=edit("رابط السيرفر");val u=edit("اسم المستخدم");val p=edit("كلمة المرور").apply{inputType=129};box.addView(h);box.addView(u);box.addView(p)
+  AlertDialog.Builder(this).setTitle("Xtream Codes").setMessage("بيانات الدخول تبقى في الذاكرة أثناء الجلسة فقط.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("اتصال"){_,_->loadXtream(h.text.toString().trim(),u.text.toString().trim(),p.text.toString())}.show()}
+ private fun edit(h:String)=EditText(this).apply{hint=h;setTextColor(white);setHintTextColor(gray);singleLine=true;background=shape(pale,10);setPadding(dp(12),dp(5),dp(12),dp(5));layoutParams=LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)}}
+ private fun loadM3u(url:String){status.text="جارٍ تحميل القائمة...";pool.execute{try{val parsed=parse(getText(url));runOnUiThread{data.clear();data.addAll(parsed);tab="home";render();status.text="تم تحميل "+parsed.size+" عنصر";toast("تم تحميل "+parsed.size+" عنصر")}}catch(e:Exception){setStatus("تعذر التحميل: "+e.message)}}}
+ private fun loadXtream(h:String,u0:String,p0:String){if(h.isBlank()||u0.isBlank()||p0.isBlank()){toast("أكمل بيانات السيرفر");return};setStatus("جارٍ الاتصال بسيرفر Xtream...")
+  pool.execute{try{val base=h.trimEnd('/');val u=URLEncoder.encode(u0,"UTF-8");val p=URLEncoder.encode(p0,"UTF-8");val api=base+"/player_api.php?username="+u+"&password="+p;val result=mutableListOf<Entry>()
+   val live=JSONArray(getText(api+"&action=get_live_streams"));for(i in 0 until live.length()){val o=live.optJSONObject(i)?:continue;val id=o.optString("stream_id");if(id.isNotBlank())result.add(Entry(o.optString("name","قناة"),base+"/live/"+u+"/"+p+"/"+id+".ts",category(o.optString("category_id")),"live"))}
+   try{val movies=JSONArray(getText(api+"&action=get_vod_streams"));for(i in 0 until movies.length()){val o=movies.optJSONObject(i)?:continue;val id=o.optString("stream_id");if(id.isNotBlank())result.add(Entry(o.optString("name","فيلم"),base+"/movie/"+u+"/"+p+"/"+id+"."+o.optString("container_extension","mp4"),category(o.optString("category_id")),"movie"))}}catch(_:Exception){}
+   try{val shows=JSONArray(getText(api+"&action=get_series"));for(i in 0 until shows.length()){val o=shows.optJSONObject(i)?:continue;val id=o.optString("series_id");if(id.isNotBlank())result.add(Entry(o.optString("name","مسلسل"),"series:"+id,category(o.optString("category_id")),"series"))}}catch(_:Exception){}
+   runOnUiThread{data.clear();data.addAll(result);host=base;user=u0;pass=p0;tab="home";render();status.text="تم تحميل "+result.size+" عنصر";toast("تم تحميل محتوى السيرفر")}
+  }catch(e:Exception){setStatus("فشل الاتصال: "+e.message)}}
+ }
+ private fun seriesDialog(e:Entry){if(host.isBlank()){toast("أعد الاتصال بسيرفر Xtream لعرض الحلقات");return};setStatus("جارٍ تحميل الحلقات...")
+  pool.execute{try{val api=host+"/player_api.php?username="+URLEncoder.encode(user,"UTF-8")+"&password="+URLEncoder.encode(pass,"UTF-8")+"&action=get_series_info&series_id="+e.url.substringAfter(":")
+   val seasons=org.json.JSONObject(getText(api)).optJSONObject("episodes")?:org.json.JSONObject();val eps=mutableListOf<Pair<String,String>>();val keys=seasons.keys()
+   while(keys.hasNext()){val season=keys.next();val arr=seasons.optJSONArray(season)?:continue;for(i in 0 until arr.length()){val ep=arr.optJSONObject(i)?:continue;val id=ep.optString("id");if(id.isNotBlank()){val link=host+"/series/"+URLEncoder.encode(user,"UTF-8")+"/"+URLEncoder.encode(pass,"UTF-8")+"/"+id+"."+ep.optString("container_extension","mp4");eps.add("الموسم "+season+" • "+ep.optString("title","حلقة") to link)}}}
+   runOnUiThread{if(eps.isEmpty())toast("ما لقيناش حلقات")else AlertDialog.Builder(this).setTitle(e.name).setItems(eps.map{it.first}.toTypedArray()){_,i->play(Entry(eps[i].first,eps[i].second,e.name,"episode"))}.show()}
+  }catch(x:Exception){setStatus("تعذر تحميل الحلقات: "+x.message)}}
+ }
+ private fun category(id:String)=if(id.isBlank()||id=="null")"عام" else "تصنيف "+id
+ private fun parse(raw:String):List<Entry>{val out=mutableListOf<Entry>();var name="عنصر";var group="عام"
+  raw.lineSequence().forEach{line0->val line=line0.trim();if(line.startsWith("#EXTINF",true)){name=line.substringAfterLast(',',"عنصر").trim().ifBlank{"عنصر"};group=Regex("group-title=\"([^\"]*)\"",RegexOption.IGNORE_CASE).find(line)?.groupValues?.get(1)?:"عام"}
+   else if(line.startsWith("http://")||line.startsWith("https://")){val all=(name+" "+group).lowercase();val kind=when{listOf("movie","film","vod","أفلام","افلام","فيلم").any{all.contains(it)}->"movie";listOf("series","مسلسل","مسلسلات").any{all.contains(it)}->"series";else->"live"};out.add(Entry(name,line,group,kind));name="عنصر";group="عام"}}
+  return out}
+ private fun getText(url:String):String{val c=URL(url).openConnection() as HttpURLConnection;c.connectTimeout=15000;c.readTimeout=25000;c.setRequestProperty("User-Agent","KOJI-PLAYER-PRO/2.0");return try{if(c.responseCode !in 200..299)throw Exception("HTTP "+c.responseCode);c.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText()}}finally{c.disconnect()}}
+ private fun settings(){AlertDialog.Builder(this).setTitle("إعدادات KOJI").setItems(arrayOf("أزرق","بنفسجي","أحمر","أخضر","مسح السجل","مسح المفضلة")){_,i->when(i){0,1,2,3->{accent=when(i){0->Color.rgb(45,132,255);1->Color.rgb(145,91,255);2->Color.rgb(235,67,86);else->Color.rgb(32,184,132)};prefs.edit().putInt("accent",accent).apply();screen()};4->{history.clear();prefs.edit().remove("history").apply();render()};5->{fav.clear();prefs.edit().remove("fav").apply();render()}}}.show()}
+ private fun setStatus(s:String){runOnUiThread{if(::status.isInitialized)status.text=s}}
+ private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+ override fun onStop(){if(!(Build.VERSION.SDK_INT>=24&&isInPictureInPictureMode))player.pause();super.onStop()}
+ override fun onDestroy(){player.release();pool.shutdown();super.onDestroy()}
 }
