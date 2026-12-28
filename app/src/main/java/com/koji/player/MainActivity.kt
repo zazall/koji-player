@@ -102,7 +102,12 @@ class MainActivity:Activity(){
  }
  private fun play(e:Entry){try{player.setMediaItem(MediaItem.fromUri(e.url));player.prepare();player.playWhenReady=true;videoBox.visibility=View.VISIBLE;history.remove(e.url);history.add(e.url);while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name}catch(x:Exception){toast("تعذر التشغيل: "+x.message)}}
  private fun minimize(){if(Build.VERSION.SDK_INT>=26&&player.isPlaying){try{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}catch(_:Exception){video.layoutParams.height=dp(100)}}else{video.layoutParams.height=dp(100);toast("النافذة العائمة تحتاج Android 8 أو أحدث")}}
- private fun playbackSpeed(){\n  val speeds=floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)\n  val labels=arrayOf("0.5×","0.75×","1× عادي","1.25×","1.5×","2×")\n  AlertDialog.Builder(this).setTitle("سرعة التشغيل").setItems(labels){_,i->player.setPlaybackSpeed(speeds[i])}.show()\n }\n private fun fullScreen(){
+ private fun playbackSpeed(){
+  val speeds=floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
+  val labels=arrayOf("0.5×","0.75×","1× عادي","1.25×","1.5×","2×")
+  AlertDialog.Builder(this).setTitle("سرعة التشغيل").setItems(labels){_,i->player.setPlaybackSpeed(speeds[i])}.show()
+ }
+ private fun fullScreen(){
   val dialog=android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen)
   val full=PlayerView(this).apply{
    player=this@MainActivity.player
