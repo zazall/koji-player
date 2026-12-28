@@ -45,6 +45,7 @@ class MainActivity:Activity(){
   fav.addAll(prefs.getStringSet("fav",emptySet())?:emptySet());history.addAll(prefs.getStringSet("history",emptySet())?:emptySet());accent=prefs.getInt("accent",accent)
   player=ExoPlayer.Builder(this).build().also{ex->ex.addListener(object:androidx.media3.common.Player.Listener{override fun onPlayerError(error:androidx.media3.common.PlaybackException){setStatus("خطأ في التشغيل: "+(error.message?:"تعذر تشغيل الوسائط"));toast("تعذر تشغيل هذا الرابط")}})};screen();prefs.getString("m3u","")?.takeIf{it.isNotBlank()}?.let{loadM3u(it)}
  }
+ private fun key(e:Entry):String{val h=host;return if(h.isNotBlank()&&e.url.startsWith(h+"/")&&(e.url.contains("/live/")||e.url.contains("/movie/")||e.url.contains("/series/"))) "xtream:"+e.kind+":"+e.url.substringAfterLast("/") else e.url}
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun shape(c:Int,r:Int=16)=GradientDrawable().apply{setColor(c);cornerRadius=dp(r).toFloat()}
  private fun text(s:String,z:Float=14f,c:Int=white,b:Boolean=false)=TextView(this).apply{text=s;textSize=z;setTextColor(c);gravity=Gravity.CENTER_VERTICAL;if(b)typeface=Typeface.DEFAULT_BOLD}
@@ -58,7 +59,7 @@ class MainActivity:Activity(){
   head.addView(brand);head.addView(action("＋ إضافة مصدر",true){sourceDialog()});head.addView(gap(7));head.addView(action("⚙"){settings()});page.addView(head)
   val hero=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(18),dp(18),dp(18));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(22,65,123),Color.rgb(12,27,52),Color.rgb(20,27,48))).apply{cornerRadius=dp(22).toFloat()}}
   hero.addView(text("ترفيهك. بطريقتك.",21f,Color.WHITE,true));hero.addView(text("قنوات مباشرة وأفلام ومسلسلات في واجهة واحدة",12f,Color.rgb(210,222,240)))
-  val hr=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL};hr.addView(action("▶ متابعة المشاهدة",true){history.lastOrNull()?.let{k->data.firstOrNull{it.url==k}?.let{play(it)}}});hr.addView(gap(8));hr.addView(text("KOJI PLAYER PRO",10f,Color.LTGRAY));hero.addView(gap(12));hero.addView(hr)
+  val hr=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL};hr.addView(action("▶ متابعة المشاهدة",true){history.lastOrNull()?.let{k->data.firstOrNull{key(it)==k}?.let{play(it)}}});hr.addView(gap(8));hr.addView(text("KOJI PLAYER PRO",10f,Color.LTGRAY));hero.addView(gap(12));hero.addView(hr)
   page.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
   videoBox=LinearLayout(this).apply{orientation=1;background=shape(Color.BLACK,17);visibility=View.GONE;setPadding(dp(4),dp(4),dp(4),dp(6))}
   video=PlayerView(this).apply{player=this@MainActivity.player;useController=true;resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT;setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)}
@@ -86,7 +87,7 @@ class MainActivity:Activity(){
  private fun render(){
   if(!::list.isInitialized)return
   list.removeAllViews();val q=if(::search.isInitialized)search.text.toString().trim() else ""
-  val rows=data.filter{e->(when(tab){"live"->e.kind=="live";"movie"->e.kind=="movie";"series"->e.kind=="series";"fav"->fav.contains(e.url);"history"->history.contains(e.url);else->true})&&(q.isBlank()||e.name.contains(q,true)||e.group.contains(q,true))}
+  val rows=data.filter{e->(when(tab){"live"->e.kind=="live";"movie"->e.kind=="movie";"series"->e.kind=="series";"fav"->fav.contains(key(e));"history"->history.contains(key(e));else->true})&&(q.isBlank()||e.name.contains(q,true)||e.group.contains(q,true))}
   count.text=rows.size.toString()+" عنصر"
   if(rows.isEmpty()){val empty=LinearLayout(this).apply{orientation=1;background=shape(panel,17);setPadding(dp(15),dp(15),dp(15),dp(15))}
    empty.addView(text(if(data.isEmpty())"مازال ما ضفت حتى مصدر" else "ما لقيناش نتائج",15f,white,true));empty.addView(text(if(data.isEmpty())"اضغط إضافة مصدر وأدخل قائمة تملك حق استعمالها." else "بدّل القسم أو جرّب بحثاً آخر.",11f,gray))
@@ -96,7 +97,7 @@ class MainActivity:Activity(){
    row.addView(text(when(e.kind){"movie"->"▣";"series"->"▤";else->"▶"},22f,accent,true).apply{gravity=Gravity.CENTER;background=shape(pale,11);layoutParams=LinearLayout.LayoutParams(dp(43),dp(43))})
    val info=LinearLayout(this).apply{orientation=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(9),0,dp(4),0)}
    info.addView(text(e.name,13f,white,true));info.addView(text(e.group,10f,gray));row.addView(info)
-   row.addView(action(if(fav.contains(e.url))"♥" else "♡"){if(fav.contains(e.url))fav.remove(e.url)else fav.add(e.url);prefs.edit().putStringSet("fav",fav).apply();render()})
+   row.addView(action(if(fav.contains(key(e)))"♥" else "♡"){if(fav.contains(key(e)))fav.remove(key(e))else fav.add(key(e));prefs.edit().putStringSet("fav",fav).apply();render()})
    row.addView(gap(5));row.addView(action(if(e.kind=="series")"عرض" else "تشغيل",true){if(e.kind=="series")seriesDialog(e)else play(e)})
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   }
@@ -106,7 +107,7 @@ class MainActivity:Activity(){
   val uri=android.net.Uri.parse(e.url)
   if(uri.scheme !in listOf("http","https")||uri.host.isNullOrBlank()){toast("رابط التشغيل غير صالح");return}
   player.setMediaItem(MediaItem.fromUri(uri));player.prepare();player.playWhenReady=true;videoBox.visibility=View.VISIBLE
-  history.remove(e.url);history.add(e.url);while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name
+  history.remove(key(e));history.add(key(e));while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name
  }catch(x:Exception){setStatus("تعذر التشغيل: "+(x.message?:"رابط غير صالح"));toast("تعذر تشغيل الرابط")}}
  private fun minimize(){if(Build.VERSION.SDK_INT>=26&&player.isPlaying){try{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}catch(_:Exception){video.layoutParams.height=dp(100)}}else{video.layoutParams.height=dp(100);toast("النافذة العائمة تحتاج Android 8 أو أحدث")}}
  private fun playbackSpeed(){
@@ -186,5 +187,5 @@ class MainActivity:Activity(){
  private fun setStatus(s:String){runOnUiThread{if(::status.isInitialized)status.text=s}}
  private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
  override fun onStop(){if(!(Build.VERSION.SDK_INT>=24&&isInPictureInPictureMode))player.pause();super.onStop()}
- override fun onDestroy(){player.release();pool.shutdown();super.onDestroy()}
+ override fun onDestroy(){loadLock.incrementAndGet();player.release();pool.shutdownNow();super.onDestroy()}
 }
