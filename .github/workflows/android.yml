@@ -40,3 +40,5 @@ jobs:
           name: KOJI-PLAYER-PRO-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+# Rebuild after Kotlin source fix.
