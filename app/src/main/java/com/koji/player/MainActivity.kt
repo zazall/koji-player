@@ -23,6 +23,7 @@ import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 private data class Entry(val name:String,val url:String,val group:String="عام",val kind:String="live")
+@androidx.media3.common.util.UnstableApi
 class MainActivity:Activity(){
  private val pool=Executors.newSingleThreadExecutor()
  private val loadLock=java.util.concurrent.atomic.AtomicInteger(0)
@@ -36,6 +37,7 @@ class MainActivity:Activity(){
  private lateinit var count:TextView
  private lateinit var search:EditText
  private var tab="home"
+ private var miniMode=false
  private var accent=Color.rgb(45,132,255)
  private var host="";private var user="";private var pass=""
  private val fav=linkedSetOf<String>();private val history=linkedSetOf<String>()
@@ -52,53 +54,103 @@ class MainActivity:Activity(){
  private fun gap(w:Int)=View(this).apply{layoutParams=LinearLayout.LayoutParams(dp(w),1)}
  private fun action(s:String,primary:Boolean=false,fn:()->Unit)=text(s,13f,white,true).apply{gravity=Gravity.CENTER;background=shape(if(primary)accent else pale,12);setPadding(dp(13),dp(10),dp(13),dp(10));setOnClickListener{fn()}}
  private fun screen(){
-  val sc=ScrollView(this);val page=LinearLayout(this).apply{orientation=1;setPadding(dp(17),dp(14),dp(17),dp(25));setBackgroundColor(bg)}
-  val head=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  val brand=LinearLayout(this).apply{orientation=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
-  brand.addView(text("KOJI",27f,white,true));brand.addView(text("PLAYER  PRO",10f,accent,true))
-  head.addView(brand);head.addView(action("＋ إضافة مصدر",true){sourceDialog()});head.addView(gap(7));head.addView(action("⚙"){settings()});page.addView(head)
-  val hero=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(18),dp(18),dp(18));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(22,65,123),Color.rgb(12,27,52),Color.rgb(20,27,48))).apply{cornerRadius=dp(22).toFloat()}}
-  hero.addView(text("ترفيهك. بطريقتك.",21f,Color.WHITE,true));hero.addView(text("قنوات مباشرة وأفلام ومسلسلات في واجهة واحدة",12f,Color.rgb(210,222,240)))
-  val hr=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL};hr.addView(action("▶ متابعة المشاهدة",true){history.lastOrNull()?.let{k->data.firstOrNull{key(it)==k}?.let{play(it)}}});hr.addView(gap(8));hr.addView(text("KOJI PLAYER PRO",10f,Color.LTGRAY));hero.addView(gap(12));hero.addView(hr)
-  page.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
-  videoBox=LinearLayout(this).apply{orientation=1;background=shape(Color.BLACK,17);visibility=View.GONE;setPadding(dp(4),dp(4),dp(4),dp(6))}
-  video=PlayerView(this).apply{player=this@MainActivity.player;useController=true;resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT;setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)}
-  videoBox.addView(video,LinearLayout.LayoutParams(-1,dp(205)))
-  val vrow=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  vrow.addView(text("المشغّل",12f,gray).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-  vrow.addView(action("⛶ ملء الشاشة",true){fullScreen()});vrow.addView(gap(6));vrow.addView(action("السرعة"){playbackSpeed()});vrow.addView(gap(6));vrow.addView(action("تصغير ⤢"){minimize()});vrow.addView(gap(6));vrow.addView(action("إغلاق"){player.stop();videoBox.visibility=View.GONE})
-  videoBox.addView(vrow);page.addView(videoBox,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
-  val shortcuts=LinearLayout(this).apply{orientation=0}
-  shortcuts.addView(action("＋ M3U",true){m3uDialog()});shortcuts.addView(gap(7));shortcuts.addView(action("Xtream"){xtreamDialog()});shortcuts.addView(gap(7));shortcuts.addView(action("♡ المفضلة"){select("fav")})
-  page.addView(shortcuts,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(15)})
-  val navScroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false};val nav=LinearLayout(this).apply{orientation=0}
-  listOf("الرئيسية" to "home","مباشر" to "live","أفلام" to "movie","مسلسلات" to "series","المفضلة" to "fav","السجل" to "history").forEach{p->nav.addView(action(p.first,p.second==tab){select(p.second)}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{marginEnd=dp(7)}})}
-  navScroll.addView(nav);page.addView(navScroll,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(17)})
-  val sec=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  sec.addView(text("استكشف المحتوى",18f,white,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-  count=text("0 عنصر",11f,gray);sec.addView(count);page.addView(sec,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
-  search=EditText(this).apply{hint="ابحث عن قناة أو فيلم أو مسلسل";textSize=13f;setTextColor(white);setHintTextColor(gray);setSingleLine(true);background=shape(pale,13);setPadding(dp(13),dp(3),dp(13),dp(3));addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){render()};override fun afterTextChanged(e:android.text.Editable?){}})}
-  page.addView(search,LinearLayout.LayoutParams(-1,dp(47)).apply{topMargin=dp(10)})
-  status=text("أضف مصدرك الخاص لعرض المحتوى.",12f,gray);page.addView(status)
-  list=LinearLayout(this).apply{orientation=1};page.addView(list)
+  val sc=ScrollView(this).apply{isFillViewport=true;clipToPadding=false}
+  val page=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(14),dp(16),dp(28));setBackgroundColor(bg)}
+  val head=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  val brand=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+  brand.addView(text("KOJI",29f,white,true));brand.addView(text("PLAYER PRO  •  MEDIA CENTER",9f,accent,true))
+  head.addView(brand)
+  head.addView(action("＋ مصدر جديد",true){sourceDialog()})
+  head.addView(gap(7));head.addView(action("⚙"){settings()})
+  page.addView(head)
+  val intro=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(24,67,125),Color.rgb(13,27,49),Color.rgb(16,23,39))).apply{cornerRadius=dp(22).toFloat()};setPadding(dp(18),dp(17),dp(18),dp(17))}
+  intro.addView(text("مكتبتك، في مكان واحد",20f,Color.WHITE,true))
+  intro.addView(text("شاهد المحتوى من مصادرك الخاصة بسهولة.",12f,Color.rgb(205,219,239)))
+  val introActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  introActions.addView(action("▶ تابع المشاهدة",true){history.lastOrNull()?.let{k->data.firstOrNull{key(it)==k}?.let{play(it)} }})
+  introActions.addView(gap(8));introActions.addView(text("M3U  •  Xtream",10f,Color.LTGRAY))
+  intro.addView(gap(12));intro.addView(introActions)
+  page.addView(intro,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(17)})
+  val playerCard=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=shape(panel,19);setPadding(dp(9),dp(9),dp(9),dp(9));visibility=View.GONE}
+  videoBox=playerCard
+  video=PlayerView(this).apply{player=this@MainActivity.player;useController=true;resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT;setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);setControllerAutoShow(true)}
+  videoBox.addView(video,LinearLayout.LayoutParams(-1,dp(210)))
+  val playerHeading=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  playerHeading.addView(text("المشغّل",13f,white,true))
+  val playerActionsScroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER}
+  val playerActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  playerActions.addView(action("⛶ ملء الشاشة",true){fullScreen()})
+  playerActions.addView(gap(6));playerActions.addView(action("سرعة"){playbackSpeed()})
+  playerActions.addView(gap(6));playerActions.addView(action("تصغير"){minimize()})
+  playerActions.addView(gap(6));playerActions.addView(action("إغلاق"){player.stop();videoBox.visibility=View.GONE;miniMode=false})
+  playerActionsScroll.addView(playerActions)
+  playerHeading.addView(playerActionsScroll,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+  videoBox.addView(playerHeading,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+  page.addView(videoBox,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(13)})
+  val sourceTitle=text("مصادرك",15f,white,true)
+  page.addView(sourceTitle,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
+  val shortcutsScroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER}
+  val shortcuts=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  shortcuts.addView(action("＋ قائمة M3U",true){m3uDialog()})
+  shortcuts.addView(gap(8));shortcuts.addView(action("Xtream Codes"){xtreamDialog()})
+  shortcuts.addView(gap(8));shortcuts.addView(action("♡ المفضلة"){select("fav")})
+  shortcutsScroll.addView(shortcuts)
+  page.addView(shortcutsScroll,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
+  val section=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  section.addView(text("استكشف المحتوى",18f,white,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+  count=text("0 عنصر",11f,gray);section.addView(count)
+  page.addView(section,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(22)})
+  val navScroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER}
+  val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  listOf("الرئيسية" to "home","مباشر" to "live","أفلام" to "movie","مسلسلات" to "series","المفضلة" to "fav","السجل" to "history").forEach{p->
+   nav.addView(action(p.first,p.second==tab){select(p.second)}.apply{layoutParams=LinearLayout.LayoutParams(-2,-2).apply{marginEnd=dp(7)}})
+  }
+  navScroll.addView(nav);page.addView(navScroll,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(11)})
+  search=EditText(this).apply{
+   hint="⌕  ابحث عن قناة أو فيلم أو مسلسل";textSize=13f;setTextColor(white);setHintTextColor(gray);setSingleLine(true)
+   background=shape(pale,13);setPadding(dp(14),dp(3),dp(14),dp(3));imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+   addTextChangedListener(object:android.text.TextWatcher{
+    override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int){}
+    override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){render()}
+    override fun afterTextChanged(e:android.text.Editable?){}
+   })
+  }
+  page.addView(search,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(11)})
+  status=text("أضف مصدراً لعرض المحتوى هنا.",11f,gray).apply{setPadding(dp(3),dp(8),dp(3),dp(5))}
+  page.addView(status)
+  list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  page.addView(list)
   sc.addView(page);setContentView(sc);render()
  }
  private fun select(k:String){tab=k;render();status.text=when(k){"live"->"القنوات المباشرة";"movie"->"الأفلام";"series"->"المسلسلات";"fav"->"المفضلة";"history"->"آخر المشاهدات";else->"كل المحتوى"}}
  private fun render(){
   if(!::list.isInitialized)return
-  list.removeAllViews();val q=if(::search.isInitialized)search.text.toString().trim() else ""
-  val rows=data.filter{e->(when(tab){"live"->e.kind=="live";"movie"->e.kind=="movie";"series"->e.kind=="series";"fav"->fav.contains(key(e));"history"->history.contains(key(e));else->true})&&(q.isBlank()||e.name.contains(q,true)||e.group.contains(q,true))}
+  list.removeAllViews()
+  val q=if(::search.isInitialized)search.text.toString().trim() else ""
+  val rows=data.filter{e->
+   (when(tab){"live"->e.kind=="live";"movie"->e.kind=="movie";"series"->e.kind=="series";"fav"->fav.contains(key(e));"history"->history.contains(key(e));else->true}) &&
+   (q.isBlank()||e.name.contains(q,true)||e.group.contains(q,true))
+  }
   count.text=rows.size.toString()+" عنصر"
-  if(rows.isEmpty()){val empty=LinearLayout(this).apply{orientation=1;background=shape(panel,17);setPadding(dp(15),dp(15),dp(15),dp(15))}
-   empty.addView(text(if(data.isEmpty())"مازال ما ضفت حتى مصدر" else "ما لقيناش نتائج",15f,white,true));empty.addView(text(if(data.isEmpty())"اضغط إضافة مصدر وأدخل قائمة تملك حق استعمالها." else "بدّل القسم أو جرّب بحثاً آخر.",11f,gray))
-   list.addView(empty,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)});return}
+  if(rows.isEmpty()){
+   val empty=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=shape(panel,17);setPadding(dp(16),dp(17),dp(16),dp(17))}
+   empty.addView(text(if(data.isEmpty())"المكتبة فارغة حالياً" else "ما لقيناش نتائج",15f,white,true))
+   empty.addView(text(if(data.isEmpty())"أضف قائمة M3U أو اتصل بسيرفر Xtream تملك حق الوصول إليه." else "جرّب كلمة بحث أخرى أو بدّل التصنيف.",11f,gray))
+   list.addView(empty,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
+   return
+  }
   rows.forEach{e->
-   val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;background=shape(panel,15);setPadding(dp(10),dp(10),dp(9),dp(10))}
-   row.addView(text(when(e.kind){"movie"->"▣";"series"->"▤";else->"▶"},22f,accent,true).apply{gravity=Gravity.CENTER;background=shape(pale,11);layoutParams=LinearLayout.LayoutParams(dp(43),dp(43))})
-   val info=LinearLayout(this).apply{orientation=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(9),0,dp(4),0)}
-   info.addView(text(e.name,13f,white,true));info.addView(text(e.group,10f,gray));row.addView(info)
+   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;background=shape(panel,15);setPadding(dp(11),dp(10),dp(10),dp(10));isClickable=true;isFocusable=true}
+   val symbol=when(e.kind){"movie"->"▣";"series"->"▤";else->"▶"}
+   row.addView(text(symbol,21f,accent,true).apply{gravity=Gravity.CENTER;background=shape(pale,12);layoutParams=LinearLayout.LayoutParams(dp(45),dp(45))})
+   val info=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(10),0,dp(5),0)}
+   info.addView(text(e.name,13f,white,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+   info.addView(text(e.group,10f,gray).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+   row.addView(info)
    row.addView(action(if(fav.contains(key(e)))"♥" else "♡"){if(fav.contains(key(e)))fav.remove(key(e))else fav.add(key(e));prefs.edit().putStringSet("fav",fav).apply();render()})
-   row.addView(gap(5));row.addView(action(if(e.kind=="series")"عرض" else "تشغيل",true){if(e.kind=="series")seriesDialog(e)else play(e)})
+   row.addView(gap(6))
+   row.addView(action(if(e.kind=="series")"الحلقات" else "تشغيل",true){if(e.kind=="series")seriesDialog(e)else play(e)})
+   row.setOnClickListener{if(e.kind=="series")seriesDialog(e)else play(e)}
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   }
  }
@@ -106,10 +158,26 @@ class MainActivity:Activity(){
   if(e.url.startsWith("series:")){toast("اختر حلقة من المسلسل أولاً");return}
   val uri=android.net.Uri.parse(e.url)
   if(uri.scheme !in listOf("http","https")||uri.host.isNullOrBlank()){toast("رابط التشغيل غير صالح");return}
-  player.setMediaItem(MediaItem.fromUri(uri));player.prepare();player.playWhenReady=true;videoBox.visibility=View.VISIBLE
+  player.setMediaItem(MediaItem.fromUri(uri));player.prepare();player.playWhenReady=true;miniMode=false;video.layoutParams.height=dp(210);videoBox.visibility=View.VISIBLE
   history.remove(key(e));history.add(key(e));while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name
  }catch(x:Exception){setStatus("تعذر التشغيل: "+(x.message?:"رابط غير صالح"));toast("تعذر تشغيل الرابط")}}
- private fun minimize(){if(Build.VERSION.SDK_INT>=26&&player.isPlaying){try{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}catch(_:Exception){video.layoutParams.height=dp(100)}}else{video.layoutParams.height=dp(100);toast("النافذة العائمة تحتاج Android 8 أو أحدث")}}
+ private fun minimize(){
+  if(!::video.isInitialized||!player.isPlaying){toast("شغّل محتوى أولاً");return}
+  if(Build.VERSION.SDK_INT>=26){
+   try{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}
+   catch(_:Exception){setMiniPlayer(true)}
+  }else{
+   setMiniPlayer(!miniMode)
+   toast(if(miniMode)"تم تصغير المشغّل داخل التطبيق" else "تم تكبير المشغّل")
+  }
+ }
+ private fun setMiniPlayer(mini:Boolean){
+  miniMode=mini
+  val params=video.layoutParams
+  params.height=dp(if(mini)112 else 210)
+  video.layoutParams=params
+  video.requestLayout()
+ }
  private fun playbackSpeed(){
   val speeds=floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
   val labels=arrayOf("0.5×","0.75×","1× عادي","1.25×","1.5×","2×")
@@ -131,11 +199,11 @@ class MainActivity:Activity(){
   dialog.show()
   dialog.window?.setLayout(-1,-1)
  }
- override fun onUserLeaveHint(){super.onUserLeaveHint();if(Build.VERSION.SDK_INT>=26&&player.isPlaying)minimize()}
+ override fun onUserLeaveHint(){super.onUserLeaveHint();if(Build.VERSION.SDK_INT>=26&&player.isPlaying&&!isInPictureInPictureMode)minimize()}
  private fun sourceDialog(){AlertDialog.Builder(this).setTitle("إضافة مصدر").setItems(arrayOf("قائمة M3U / M3U8","Xtream Codes")){_,i->if(i==0)m3uDialog()else xtreamDialog()}.show()}
  private fun m3uDialog(){val input=EditText(this).apply{hint="رابط قائمة M3U";setText(prefs.getString("m3u",""));setTextColor(white)}
   AlertDialog.Builder(this).setTitle("إضافة قائمة M3U").setMessage("استعمل قائمة تملك حق الوصول إليها.").setView(input).setNegativeButton("إلغاء",null).setPositiveButton("تحميل"){_,_->val u=input.text.toString().trim();if(u.isNotEmpty()){prefs.edit().putString("m3u",u).apply();loadM3u(u)}}.show()}
- private fun xtreamDialog(){val box=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(5),dp(18),0)}
+ private fun xtreamDialog(){val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(5),dp(18),0)}
   val h=edit("رابط السيرفر");val u=edit("اسم المستخدم");val p=edit("كلمة المرور").apply{inputType=129};box.addView(h);box.addView(u);box.addView(p)
   AlertDialog.Builder(this).setTitle("Xtream Codes").setMessage("بيانات الدخول تبقى في الذاكرة أثناء الجلسة فقط.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("اتصال"){_,_->loadXtream(h.text.toString().trim(),u.text.toString().trim(),p.text.toString())}.show()}
  private fun edit(h:String)=EditText(this).apply{hint=h;setTextColor(white);setHintTextColor(gray);setSingleLine(true);background=shape(pale,10);setPadding(dp(12),dp(5),dp(12),dp(5));layoutParams=LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)}}
