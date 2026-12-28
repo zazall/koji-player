@@ -63,7 +63,7 @@ class MainActivity:Activity(){
   head.addView(action("＋ مصدر جديد",true){sourceDialog()})
   head.addView(gap(7));head.addView(action("⚙"){settings()})
   page.addView(head)
-  val intro=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(24,67,125),Color.rgb(13,27,49),Color.rgb(16,23,39))).apply{cornerRadius=dp(22).toFloat()};setPadding(dp(18),dp(17),dp(18),dp(17)}}
+  val intro=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(24,67,125),Color.rgb(13,27,49),Color.rgb(16,23,39))).apply{cornerRadius=dp(22).toFloat()};setPadding(dp(18),dp(17),dp(18),dp(17))}
   intro.addView(text("مكتبتك، في مكان واحد",20f,Color.WHITE,true))
   intro.addView(text("شاهد المحتوى من مصادرك الخاصة بسهولة.",12f,Color.rgb(205,219,239)))
   val introActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
@@ -89,11 +89,13 @@ class MainActivity:Activity(){
   page.addView(videoBox,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(13)})
   val sourceTitle=text("مصادرك",15f,white,true)
   page.addView(sourceTitle,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
+  val shortcutsScroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER}
   val shortcuts=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   shortcuts.addView(action("＋ قائمة M3U",true){m3uDialog()})
   shortcuts.addView(gap(8));shortcuts.addView(action("Xtream Codes"){xtreamDialog()})
   shortcuts.addView(gap(8));shortcuts.addView(action("♡ المفضلة"){select("fav")})
-  page.addView(shortcuts,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
+  shortcutsScroll.addView(shortcuts)
+  page.addView(shortcutsScroll,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
   val section=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   section.addView(text("استكشف المحتوى",18f,white,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
   count=text("0 عنصر",11f,gray);section.addView(count)
