@@ -175,7 +175,7 @@ class MainActivity:Activity(){
   var tvgName=""
   val content=raw.removePrefix("\uFEFF")
   fun attribute(line:String,key:String):String{
-   val match=Regex("(?:^|\\\\s)"+Regex.escape(key)+"\\\\s*=\\\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\\\s]*))",RegexOption.IGNORE_CASE).find(line)
+   val match=Regex("(?:^|\\s)"+Regex.escape(key)+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s]*))",RegexOption.IGNORE_CASE).find(line)
    return match?.let{it.groupValues[1].ifBlank{it.groupValues[2].ifBlank{it.groupValues[3]}}}.orEmpty()
   }
   fun titleAfterComma(line:String):String{
@@ -183,7 +183,7 @@ class MainActivity:Activity(){
    var quote=' '
    for(i in line.indices){
     val ch=line[i]
-    if((ch=='\"'||ch=='\\'')&&(!quoted||ch==quote)){
+    if((ch=='\"'||ch=='\'')&&(!quoted||ch==quote)){
      if(quoted){quoted=false;quote=' '}else{quoted=true;quote=ch}
     }else if(ch==','&&!quoted)return line.substring(i+1).trim()
    }
