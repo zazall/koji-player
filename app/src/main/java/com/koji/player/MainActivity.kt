@@ -157,7 +157,7 @@ class MainActivity:Activity(){
    runOnUiThread{if(generation!=loadLock.get())return@runOnUiThread
     if(result.isEmpty()){status.text="اتصلنا لكن لم نجد محتوى متاحاً";toast("القائمة فارغة أو بيانات الدخول غير صحيحة");return@runOnUiThread}
     data.clear();data.addAll(result);host=base;user=u0;pass=p0;tab="home";render();status.text="تم تحميل "+result.size+" عنصر";toast("تم تحميل محتوى السيرفر")}
-  }catch(e:Exception){setStatus("فشل الاتصال: "+e.message)}}
+  }catch(e:Exception){if(generation==loadLock.get())setStatus("فشل الاتصال: "+(e.message?:"تحقق من الاتصال وبيانات السيرفر"))}}
  }
  private fun seriesDialog(e:Entry){if(host.isBlank()){toast("أعد الاتصال بسيرفر Xtream لعرض الحلقات");return};setStatus("جارٍ تحميل الحلقات...")
   pool.execute{try{val api=host+"/player_api.php?username="+URLEncoder.encode(user,"UTF-8")+"&password="+URLEncoder.encode(pass,"UTF-8")+"&action=get_series_info&series_id="+e.url.substringAfter(":")
