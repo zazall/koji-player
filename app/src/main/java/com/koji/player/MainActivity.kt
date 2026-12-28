@@ -142,7 +142,7 @@ class MainActivity:Activity(){
  private fun loadM3u(url:String){
   val clean=url.trim();if(!validHttpUrl(clean)){toast("أدخل رابط HTTP أو HTTPS صحيحاً");return}
   val generation=loadLock.incrementAndGet();setStatus("جارٍ تحميل القائمة...")
-  pool.execute{try{val parsed=parse(getText(clean));runOnUiThread{if(generation!=loadLock.get())return@runOnUiThread
+  pool.execute{try{val parsed=parse(getText(clean),clean);runOnUiThread{if(generation!=loadLock.get())return@runOnUiThread
    if(parsed.isEmpty()){status.text="القائمة فارغة أو تنسيقها غير مدعوم";toast("لم نعثر على عناصر قابلة للقراءة");return@runOnUiThread}
    data.clear();data.addAll(parsed);tab="home";render();status.text="تم تحميل "+parsed.size+" عنصر";toast("تم تحميل "+parsed.size+" عنصر")
   }}catch(e:Exception){if(generation==loadLock.get())setStatus("تعذر التحميل: "+(e.message?:"تحقق من الرابط والاتصال"))}}
@@ -167,10 +167,61 @@ class MainActivity:Activity(){
   }catch(x:Exception){setStatus("تعذر تحميل الحلقات: "+x.message)}}
  }
  private fun category(id:String)=if(id.isBlank()||id=="null")"عام" else "تصنيف "+id
- private fun parse(raw:String):List<Entry>{val out=mutableListOf<Entry>();var name="عنصر";var group="عام"
-  raw.lineSequence().forEach{line0->val line=line0.trim();if(line.startsWith("#EXTINF",true)){name=line.substringAfterLast(',',"عنصر").trim().ifBlank{"عنصر"};group=Regex("group-title=\"([^\"]*)\"",RegexOption.IGNORE_CASE).find(line)?.groupValues?.get(1)?:"عام"}
-   else if(line.startsWith("http://")||line.startsWith("https://")){val all=(name+" "+group).lowercase();val kind=when{listOf("movie","film","vod","أفلام","افلام","فيلم").any{all.contains(it)}->"movie";listOf("series","مسلسل","مسلسلات").any{all.contains(it)}->"series";else->"live"};out.add(Entry(name,line,group,kind));name="عنصر";group="عام"}}
-  return out}
+ private fun parse(raw:String,baseUrl:String):List<Entry>{
+  val out=mutableListOf<Entry>()
+  val seen=HashSet<String>()
+  var name=""
+  var group="عام"
+  var tvgName=""
+  val content=raw.removePrefix("\uFEFF")
+  fun attribute(line:String,key:String):String{
+   val match=Regex("(?:^|\\\\s)"+Regex.escape(key)+"\\\\s*=\\\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\\\s]*))",RegexOption.IGNORE_CASE).find(line)
+   return match?.let{it.groupValues[1].ifBlank{it.groupValues[2].ifBlank{it.groupValues[3]}}}.orEmpty()
+  }
+  fun titleAfterComma(line:String):String{
+   var quoted=false
+   var quote=' '
+   for(i in line.indices){
+    val ch=line[i]
+    if((ch=='\"'||ch=='\\'')&&(!quoted||ch==quote)){
+     if(quoted){quoted=false;quote=' '}else{quoted=true;quote=ch}
+    }else if(ch==','&&!quoted)return line.substring(i+1).trim()
+   }
+   return ""
+  }
+  content.lineSequence().forEach{rawLine->
+   val line=rawLine.trim()
+   if(line.isEmpty())return@forEach
+   when{
+    line.startsWith("#EXTINF",true)->{
+     val commaTitle=titleAfterComma(line)
+     tvgName=attribute(line,"tvg-name")
+     name=commaTitle.ifBlank{tvgName}.ifBlank{"عنصر"}
+     group=attribute(line,"group-title").ifBlank{"عام"}
+    }
+    line.startsWith("#EXTGRP:",true)->group=line.substringAfter(':').trim().ifBlank{"عام"}
+    line.startsWith("#")->Unit
+    else->{
+     val resolved=try{
+      val candidate=if(line.startsWith("//"))"https:"+line else java.net.URI(baseUrl).resolve(line).toString()
+      val parsed=java.net.URI(candidate)
+      if(parsed.scheme !in listOf("http","https")||parsed.host.isNullOrBlank())"" else parsed.toASCIIString()
+     }catch(_:Exception){""}
+     if(resolved.isNotBlank()&&seen.add(resolved)){
+      val labels=(name+" "+group).lowercase()
+      val kind=when{
+       listOf("movie","film","vod","أفلام","افلام","فيلم").any{labels.contains(it)}->"movie"
+       listOf("series","مسلسل","مسلسلات").any{labels.contains(it)}->"series"
+       else->"live"
+      }
+      out.add(Entry(name.ifBlank{"عنصر"},resolved,group,kind))
+     }
+     name="";group="عام";tvgName=""
+    }
+   }
+  }
+  return out
+ }
  private fun validHttpUrl(value:String):Boolean{return try{val u=URL(value);(u.protocol=="http"||u.protocol=="https")&&!u.host.isNullOrBlank()}catch(_:Exception){false}}
  private fun encode(value:String)=URLEncoder.encode(value,"UTF-8").replace("+","%20")
  private fun getText(url:String):String{
