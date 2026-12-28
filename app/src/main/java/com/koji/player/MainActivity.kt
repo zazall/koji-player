@@ -75,12 +75,16 @@ class MainActivity:Activity(){
   videoBox=playerCard
   video=PlayerView(this).apply{player=this@MainActivity.player;useController=true;resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT;setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);setControllerAutoShow(true)}
   videoBox.addView(video,LinearLayout.LayoutParams(-1,dp(210)))
-  val playerHeading=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-  playerHeading.addView(text("المشغّل",13f,white,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-  playerHeading.addView(action("⛶ ملء الشاشة",true){fullScreen()})
-  playerHeading.addView(gap(6));playerHeading.addView(action("سرعة"){playbackSpeed()})
-  playerHeading.addView(gap(6));playerHeading.addView(action("تصغير"){minimize()})
-  playerHeading.addView(gap(6));playerHeading.addView(action("إغلاق"){player.stop();videoBox.visibility=View.GONE;miniMode=false})
+  val playerHeading=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  playerHeading.addView(text("المشغّل",13f,white,true))
+  val playerActionsScroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER}
+  val playerActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  playerActions.addView(action("⛶ ملء الشاشة",true){fullScreen()})
+  playerActions.addView(gap(6));playerActions.addView(action("سرعة"){playbackSpeed()})
+  playerActions.addView(gap(6));playerActions.addView(action("تصغير"){minimize()})
+  playerActions.addView(gap(6));playerActions.addView(action("إغلاق"){player.stop();videoBox.visibility=View.GONE;miniMode=false})
+  playerActionsScroll.addView(playerActions)
+  playerHeading.addView(playerActionsScroll,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   videoBox.addView(playerHeading,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
   page.addView(videoBox,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(13)})
   val sourceTitle=text("مصادرك",15f,white,true)
