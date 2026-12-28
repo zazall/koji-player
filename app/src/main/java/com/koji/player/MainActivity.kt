@@ -23,6 +23,7 @@ import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 private data class Entry(val name:String,val url:String,val group:String="عام",val kind:String="live")
+@androidx.media3.common.util.UnstableApi
 class MainActivity:Activity(){
  private val pool=Executors.newSingleThreadExecutor()
  private val loadLock=java.util.concurrent.atomic.AtomicInteger(0)
