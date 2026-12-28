@@ -25,6 +25,7 @@ import java.util.concurrent.Executors
 private data class Entry(val name:String,val url:String,val group:String="عام",val kind:String="live")
 class MainActivity:Activity(){
  private val pool=Executors.newSingleThreadExecutor()
+ private val loadLock=java.util.concurrent.atomic.AtomicInteger(0)
  private val data=mutableListOf<Entry>()
  private val prefs by lazy{getSharedPreferences("koji",MODE_PRIVATE)}
  private lateinit var player:ExoPlayer
@@ -42,7 +43,7 @@ class MainActivity:Activity(){
  private val white=Color.rgb(242,247,255);private val gray=Color.rgb(151,167,190)
  override fun onCreate(saved:Bundle?){super.onCreate(saved);window.statusBarColor=bg;window.navigationBarColor=bg
   fav.addAll(prefs.getStringSet("fav",emptySet())?:emptySet());history.addAll(prefs.getStringSet("history",emptySet())?:emptySet());accent=prefs.getInt("accent",accent)
-  player=ExoPlayer.Builder(this).build();screen();prefs.getString("m3u","")?.takeIf{it.isNotBlank()}?.let{loadM3u(it)}
+  player=ExoPlayer.Builder(this).build().also{ex->ex.addListener(object:androidx.media3.common.Player.Listener{override fun onPlayerError(error:androidx.media3.common.PlaybackException){setStatus("خطأ في التشغيل: "+(error.message?:"تعذر تشغيل الوسائط"));toast("تعذر تشغيل هذا الرابط")}})};screen();prefs.getString("m3u","")?.takeIf{it.isNotBlank()}?.let{loadM3u(it)}
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun shape(c:Int,r:Int=16)=GradientDrawable().apply{setColor(c);cornerRadius=dp(r).toFloat()}
@@ -100,7 +101,13 @@ class MainActivity:Activity(){
    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
   }
  }
- private fun play(e:Entry){try{player.setMediaItem(MediaItem.fromUri(e.url));player.prepare();player.playWhenReady=true;videoBox.visibility=View.VISIBLE;history.remove(e.url);history.add(e.url);while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name}catch(x:Exception){toast("تعذر التشغيل: "+x.message)}}
+ private fun play(e:Entry){try{
+  if(e.url.startsWith("series:")){toast("اختر حلقة من المسلسل أولاً");return}
+  val uri=android.net.Uri.parse(e.url)
+  if(uri.scheme !in listOf("http","https")||uri.host.isNullOrBlank()){toast("رابط التشغيل غير صالح");return}
+  player.setMediaItem(MediaItem.fromUri(uri));player.prepare();player.playWhenReady=true;videoBox.visibility=View.VISIBLE
+  history.remove(e.url);history.add(e.url);while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name
+ }catch(x:Exception){setStatus("تعذر التشغيل: "+(x.message?:"رابط غير صالح"));toast("تعذر تشغيل الرابط")}}
  private fun minimize(){if(Build.VERSION.SDK_INT>=26&&player.isPlaying){try{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}catch(_:Exception){video.layoutParams.height=dp(100)}}else{video.layoutParams.height=dp(100);toast("النافذة العائمة تحتاج Android 8 أو أحدث")}}
  private fun playbackSpeed(){
   val speeds=floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
@@ -119,10 +126,7 @@ class MainActivity:Activity(){
   dialog.setContentView(root)
   dialog.window?.setLayout(-1,-1)
   dialog.window?.decorView?.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
-  dialog.setOnDismissListener{
-   (full.parent as? android.view.ViewGroup)?.removeView(full)
-   if(full.parent==null)videoBox.addView(full,0,LinearLayout.LayoutParams(-1,dp(205)))
-  }
+  dialog.setOnDismissListener{(full.parent as? android.view.ViewGroup)?.removeView(full)}
   dialog.show()
   dialog.window?.setLayout(-1,-1)
  }
@@ -134,13 +138,24 @@ class MainActivity:Activity(){
   val h=edit("رابط السيرفر");val u=edit("اسم المستخدم");val p=edit("كلمة المرور").apply{inputType=129};box.addView(h);box.addView(u);box.addView(p)
   AlertDialog.Builder(this).setTitle("Xtream Codes").setMessage("بيانات الدخول تبقى في الذاكرة أثناء الجلسة فقط.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("اتصال"){_,_->loadXtream(h.text.toString().trim(),u.text.toString().trim(),p.text.toString())}.show()}
  private fun edit(h:String)=EditText(this).apply{hint=h;setTextColor(white);setHintTextColor(gray);setSingleLine(true);background=shape(pale,10);setPadding(dp(12),dp(5),dp(12),dp(5));layoutParams=LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)}}
- private fun loadM3u(url:String){status.text="جارٍ تحميل القائمة...";pool.execute{try{val parsed=parse(getText(url));runOnUiThread{data.clear();data.addAll(parsed);tab="home";render();status.text="تم تحميل "+parsed.size+" عنصر";toast("تم تحميل "+parsed.size+" عنصر")}}catch(e:Exception){setStatus("تعذر التحميل: "+e.message)}}}
- private fun loadXtream(h:String,u0:String,p0:String){if(h.isBlank()||u0.isBlank()||p0.isBlank()){toast("أكمل بيانات السيرفر");return};setStatus("جارٍ الاتصال بسيرفر Xtream...")
-  pool.execute{try{val base=h.trimEnd('/');val u=URLEncoder.encode(u0,"UTF-8");val p=URLEncoder.encode(p0,"UTF-8");val api=base+"/player_api.php?username="+u+"&password="+p;val result=mutableListOf<Entry>()
+ private fun loadM3u(url:String){
+  val clean=url.trim();if(!validHttpUrl(clean)){toast("أدخل رابط HTTP أو HTTPS صحيحاً");return}
+  val generation=loadLock.incrementAndGet();setStatus("جارٍ تحميل القائمة...")
+  pool.execute{try{val parsed=parse(getText(clean));runOnUiThread{if(generation!=loadLock.get())return@runOnUiThread
+   if(parsed.isEmpty()){status.text="القائمة فارغة أو تنسيقها غير مدعوم";toast("لم نعثر على عناصر قابلة للقراءة");return@runOnUiThread}
+   data.clear();data.addAll(parsed);tab="home";render();status.text="تم تحميل "+parsed.size+" عنصر";toast("تم تحميل "+parsed.size+" عنصر")
+  }}catch(e:Exception){if(generation==loadLock.get())setStatus("تعذر التحميل: "+(e.message?:"تحقق من الرابط والاتصال"))}}
+ }
+ private fun loadXtream(h:String,u0:String,p0:String){if(h.isBlank()||u0.isBlank()||p0.isBlank()){toast("أكمل بيانات السيرفر");return};val clean=h.trim().trimEnd('/')
+  if(!validHttpUrl(clean)){toast("رابط السيرفر غير صالح، استعمل HTTP أو HTTPS");return}
+  val generation=loadLock.incrementAndGet();setStatus("جارٍ الاتصال بسيرفر Xtream...")
+  pool.execute{try{val base=clean;val u=encode(u0);val p=encode(p0);val api=base+"/player_api.php?username="+u+"&password="+p;val result=mutableListOf<Entry>()
    val live=JSONArray(getText(api+"&action=get_live_streams"));for(i in 0 until live.length()){val o=live.optJSONObject(i)?:continue;val id=o.optString("stream_id");if(id.isNotBlank())result.add(Entry(o.optString("name","قناة"),base+"/live/"+u+"/"+p+"/"+id+".ts",category(o.optString("category_id")),"live"))}
    try{val movies=JSONArray(getText(api+"&action=get_vod_streams"));for(i in 0 until movies.length()){val o=movies.optJSONObject(i)?:continue;val id=o.optString("stream_id");if(id.isNotBlank())result.add(Entry(o.optString("name","فيلم"),base+"/movie/"+u+"/"+p+"/"+id+"."+o.optString("container_extension","mp4"),category(o.optString("category_id")),"movie"))}}catch(_:Exception){}
    try{val shows=JSONArray(getText(api+"&action=get_series"));for(i in 0 until shows.length()){val o=shows.optJSONObject(i)?:continue;val id=o.optString("series_id");if(id.isNotBlank())result.add(Entry(o.optString("name","مسلسل"),"series:"+id,category(o.optString("category_id")),"series"))}}catch(_:Exception){}
-   runOnUiThread{data.clear();data.addAll(result);host=base;user=u0;pass=p0;tab="home";render();status.text="تم تحميل "+result.size+" عنصر";toast("تم تحميل محتوى السيرفر")}
+   runOnUiThread{if(generation!=loadLock.get())return@runOnUiThread
+    if(result.isEmpty()){status.text="اتصلنا لكن لم نجد محتوى متاحاً";toast("القائمة فارغة أو بيانات الدخول غير صحيحة");return@runOnUiThread}
+    data.clear();data.addAll(result);host=base;user=u0;pass=p0;tab="home";render();status.text="تم تحميل "+result.size+" عنصر";toast("تم تحميل محتوى السيرفر")}
   }catch(e:Exception){setStatus("فشل الاتصال: "+e.message)}}
  }
  private fun seriesDialog(e:Entry){if(host.isBlank()){toast("أعد الاتصال بسيرفر Xtream لعرض الحلقات");return};setStatus("جارٍ تحميل الحلقات...")
@@ -155,8 +170,19 @@ class MainActivity:Activity(){
   raw.lineSequence().forEach{line0->val line=line0.trim();if(line.startsWith("#EXTINF",true)){name=line.substringAfterLast(',',"عنصر").trim().ifBlank{"عنصر"};group=Regex("group-title=\"([^\"]*)\"",RegexOption.IGNORE_CASE).find(line)?.groupValues?.get(1)?:"عام"}
    else if(line.startsWith("http://")||line.startsWith("https://")){val all=(name+" "+group).lowercase();val kind=when{listOf("movie","film","vod","أفلام","افلام","فيلم").any{all.contains(it)}->"movie";listOf("series","مسلسل","مسلسلات").any{all.contains(it)}->"series";else->"live"};out.add(Entry(name,line,group,kind));name="عنصر";group="عام"}}
   return out}
- private fun getText(url:String):String{val c=URL(url).openConnection() as HttpURLConnection;c.connectTimeout=15000;c.readTimeout=25000;c.setRequestProperty("User-Agent","KOJI-PLAYER-PRO/2.0");return try{if(c.responseCode !in 200..299)throw Exception("HTTP "+c.responseCode);c.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText()}}finally{c.disconnect()}}
- private fun settings(){AlertDialog.Builder(this).setTitle("إعدادات KOJI").setItems(arrayOf("أزرق","بنفسجي","أحمر","أخضر","مسح السجل","مسح المفضلة")){_,i->when(i){0,1,2,3->{accent=when(i){0->Color.rgb(45,132,255);1->Color.rgb(145,91,255);2->Color.rgb(235,67,86);else->Color.rgb(32,184,132)};prefs.edit().putInt("accent",accent).apply();screen()};4->{history.clear();prefs.edit().remove("history").apply();render()};5->{fav.clear();prefs.edit().remove("fav").apply();render()}}}.show()}
+ private fun validHttpUrl(value:String):Boolean{return try{val u=URL(value);(u.protocol=="http"||u.protocol=="https")&&!u.host.isNullOrBlank()}catch(_:Exception){false}}
+ private fun encode(value:String)=URLEncoder.encode(value,"UTF-8").replace("+","%20")
+ private fun getText(url:String):String{
+  if(!validHttpUrl(url))throw Exception("رابط غير صالح")
+  val c=URL(url).openConnection() as HttpURLConnection;c.connectTimeout=12000;c.readTimeout=20000;c.instanceFollowRedirects=true
+  c.setRequestProperty("User-Agent","KOJI-PLAYER-PRO/4.0");c.setRequestProperty("Accept","application/json, application/vnd.apple.mpegurl, audio/x-mpegurl, text/plain, */*")
+  return try{val code=c.responseCode;if(code !in 200..299)throw Exception("HTTP "+code)
+   val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);var total=0;val max=12*1024*1024
+   c.inputStream.use{input->while(true){val n=input.read(buf);if(n<0)break;total+=n;if(total>max)throw Exception("حجم القائمة أكبر من الحد المسموح");out.write(buf,0,n)}}
+   out.toString("UTF-8")
+  }finally{c.disconnect()}
+ }
+ private fun settings(){AlertDialog.Builder(this).setTitle("إعدادات KOJI").setItems(arrayOf("أزرق","بنفسجي","أحمر","أخضر","مسح السجل","مسح المفضلة")){_,i->when(i){0,1,2,3->{accent=when(i){0->Color.rgb(45,132,255);1->Color.rgb(145,91,255);2->Color.rgb(235,67,86);else->Color.rgb(32,184,132)};prefs.edit().putInt("accent",accent).apply();recreate()};4->{history.clear();prefs.edit().remove("history").apply();render()};5->{fav.clear();prefs.edit().remove("fav").apply();render()}}}.show()}
  private fun setStatus(s:String){runOnUiThread{if(::status.isInitialized)status.text=s}}
  private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
  override fun onStop(){if(!(Build.VERSION.SDK_INT>=24&&isInPictureInPictureMode))player.pause();super.onStop()}
