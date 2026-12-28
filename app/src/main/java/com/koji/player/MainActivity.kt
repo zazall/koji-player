@@ -64,7 +64,7 @@ class MainActivity:Activity(){
   videoBox.addView(video,LinearLayout.LayoutParams(-1,dp(205)))
   val vrow=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
   vrow.addView(text("المشغّل",12f,gray).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-  vrow.addView(action("⛶ ملء الشاشة",true){fullScreen()});vrow.addView(gap(6));vrow.addView(action("تصغير ⤢"){minimize()});vrow.addView(gap(6));vrow.addView(action("إغلاق"){player.stop();videoBox.visibility=View.GONE})
+  vrow.addView(action("⛶ ملء الشاشة",true){fullScreen()});vrow.addView(gap(6));vrow.addView(action("السرعة"){playbackSpeed()});vrow.addView(gap(6));vrow.addView(action("تصغير ⤢"){minimize()});vrow.addView(gap(6));vrow.addView(action("إغلاق"){player.stop();videoBox.visibility=View.GONE})
   videoBox.addView(vrow);page.addView(videoBox,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   val shortcuts=LinearLayout(this).apply{orientation=0}
   shortcuts.addView(action("＋ M3U",true){m3uDialog()});shortcuts.addView(gap(7));shortcuts.addView(action("Xtream"){xtreamDialog()});shortcuts.addView(gap(7));shortcuts.addView(action("♡ المفضلة"){select("fav")})
@@ -102,7 +102,7 @@ class MainActivity:Activity(){
  }
  private fun play(e:Entry){try{player.setMediaItem(MediaItem.fromUri(e.url));player.prepare();player.playWhenReady=true;videoBox.visibility=View.VISIBLE;history.remove(e.url);history.add(e.url);while(history.size>60)history.remove(history.first());prefs.edit().putStringSet("history",history).apply();status.text="يتم تشغيل: "+e.name}catch(x:Exception){toast("تعذر التشغيل: "+x.message)}}
  private fun minimize(){if(Build.VERSION.SDK_INT>=26&&player.isPlaying){try{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}catch(_:Exception){video.layoutParams.height=dp(100)}}else{video.layoutParams.height=dp(100);toast("النافذة العائمة تحتاج Android 8 أو أحدث")}}
- private fun fullScreen(){
+ private fun playbackSpeed(){\n  val speeds=floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)\n  val labels=arrayOf("0.5×","0.75×","1× عادي","1.25×","1.5×","2×")\n  AlertDialog.Builder(this).setTitle("سرعة التشغيل").setItems(labels){_,i->player.setPlaybackSpeed(speeds[i])}.show()\n }\n private fun fullScreen(){
   val dialog=android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen)
   val full=PlayerView(this).apply{
    player=this@MainActivity.player
